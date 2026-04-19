@@ -1,17 +1,13 @@
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Literal
 
-Decision = Literal["log_expense", "comment", "question", "ignore"]
+Decision = Literal["agent", "comment", "ignore"]
 
 
 @dataclass
 class Classification:
     decision: Decision
-    amount: float | None = None
-    currency: str | None = None
     note: str | None = None
-    question: str | None = None
 
 
 @dataclass
@@ -20,7 +16,6 @@ class Participant:
     username: str | None = None
     first_name: str | None = None
     last_name: str | None = None
-    is_bot: bool = False
 
     @property
     def display(self) -> str:
@@ -44,7 +39,6 @@ class IncomingMessage:
     chat_title: str | None
     sender: Participant
     text: str
-    attachments: list[Path] = field(default_factory=list)
 
 
 @dataclass

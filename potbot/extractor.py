@@ -104,9 +104,11 @@ def extract(
         lm = dspy.LM(model, **lm_kwargs)
         dspy.settings.configure(lm=lm)
         _predict = dspy.Predict(ExtractExpense)
-    attachments = (
-        Attachments(*[str(p) for p in attachment_paths]) if attachment_paths else None
-    )
+    if attachment_paths:
+        path_strs = [str(p) for p in attachment_paths]
+        attachments = Attachments(*path_strs)
+    else:
+        attachments = None
     pred = _predict(message=message, attachments=attachments)
     pred.is_expense = bool(pred.is_expense)
     pred.from_whom = _clean_str(pred.from_whom)

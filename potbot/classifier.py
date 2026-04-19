@@ -3,32 +3,38 @@ import re
 from potbot.models import Classification
 
 _EXPENSE_HINTS = (
-    "spent", "paid", "bought",
-    "zaplatil", "kupil", "kúpil", "platba", "útrata",
+    "spent", "paid", "bought", "owe", "owes",
+    "zaplatil", "zaplatila", "platí", "plati",
+    "kupil", "kúpil", "kupila", "kúpila", "koupil", "koupila",
+    "platba", "útrata", "utrata",
+    "dal", "dala", "dlhuje", "dlhujem", "dlžuje", "dlžu", "dlží", "dlžil",
+    "minul", "minula", "minuli", "minulo",
+)
+_AGENT_KEYWORDS = (
+    "remove", "delete", "void", "cancel",
+    "zruš", "zrus", "odpočítaj", "odpocitaj", "vymaž", "vymaz",
+    "balance", "balanc", "owe", "owes",
+    "dlž", "dlz", "dlží", "dlzi", "dlhuje",
+    "koľko", "kolko", "how much",
+    "list expenses", "show expenses", "expenses",
 )
 _AMOUNT_RE = re.compile(
-    r"(\d+(?:[.,]\d+)?)\s*(eur|€|usd|\$|czk|kč|huf|pln)?",
+    r"\d+(?:[.,]\d+)?\s*(?:eur|€|usd|\$|czk|kč|huf|pln|e\b)?",
     re.IGNORECASE,
 )
-_CURRENCY_MAP = {"€": "EUR", "$": "USD", "KČ": "CZK"}
 
 
 def classify(text: str) -> Classification:
-    """Cheap regex-based fallback classifier. The DSPy extractor is authoritative."""
+    """Cheap regex pre-filter that decides whether to invoke the LM agent."""
     t = (text or "").strip()
     if not t:
         return Classification(decision="ignore")
     lower = t.lower()
     amount_match = _AMOUNT_RE.search(lower)
     looks_like_expense = any(h in lower for h in _EXPENSE_HINTS)
-    if amount_match and looks_like_expense:
-        amount_str = amount_match.group(1).replace(",", ".")
-        amount = float(amount_str)
-        raw_currency = (amount_match.group(2) or "eur").upper()
-        currency = _CURRENCY_MAP.get(raw_currency, raw_currency)
-        return Classification(decision="log_expense", amount=amount, currency=currency, note=t)
-    if "?" in t:
-        return Classification(decision="question", question=t)
+    has_agent_kw = any(k in lower for k in _AGENT_KEYWORDS)
+    if amount_match or looks_like_expense or has_agent_kw:
+        return Classification(decision="agent", note=t)
     if len(t) < 12:
         return Classification(decision="ignore")
     return Classification(decision="comment")

@@ -7,7 +7,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from potbot.bot import process
-from potbot.commands import COMMAND_RE
 from potbot.extractor import extract
 from potbot.log import DEFAULT_LOG_PATH, append_entry, utcnow_iso
 from potbot.models import IncomingMessage, Participant
@@ -23,15 +22,6 @@ def _setup_logging() -> None:
     )
 
 
-_EMPTY_EXTRACTED = {
-    "is_expense": None,
-    "from_whom": None,
-    "to_whom": None,
-    "what": None,
-    "price": None,
-}
-
-
 def _repl(log_path: Path) -> None:
     me = Participant(jid="me", username="me", first_name="Me")
     print("potbot local REPL — type messages, Ctrl-D to quit.")
@@ -42,39 +32,12 @@ def _repl(log_path: Path) -> None:
         incoming = IncomingMessage(chat_id="local", chat_title="local", sender=me, text=text)
         reply = process(incoming)
         members = participants.list("local")
-        is_command = bool(COMMAND_RE.match(text.strip()))
-        if is_command:
-            extracted = {**_EMPTY_EXTRACTED, "skipped": "command"}
-            append_entry(_entry(text, me, members, extracted), log_path)
-            if reply:
-                print(f"bot> {reply.text}")
-            continue
-        try:
-            result = extract(message=text)
-            extracted = {
-                "is_expense": result.is_expense,
-                "from_whom": result.from_whom,
-                "to_whom": result.to_whom,
-                "what": result.what,
-                "price": result.price,
-            }
-            if result.is_expense:
-                print(
-                    f"  extracted> from_whom={result.from_whom!r} to_whom={result.to_whom!r} "
-                    f"what={result.what!r} price={result.price!r}"
-                )
-            else:
-                print("  extracted> not an expense — ignored")
-        except Exception as e:
-            log.exception("extractor failed")
-            extracted = {**_EMPTY_EXTRACTED, "error": "extractor_failed"}
-            print(f"  extracted> ERROR: {e}")
-        append_entry(_entry(text, me, members, extracted), log_path)
+        append_entry(_entry(text, me, members), log_path)
         if reply:
             print(f"bot> {reply.text}")
 
 
-def _entry(text: str, me: Participant, members: list[Participant], extracted: dict) -> dict:
+def _entry(text: str, me: Participant, members: list[Participant]) -> dict:
     member_rows = [{"jid": m.jid, "name": m.display} for m in members]
     return {
         "ts": utcnow_iso(),
@@ -82,7 +45,6 @@ def _entry(text: str, me: Participant, members: list[Participant], extracted: di
         "sender": {"jid": me.jid, "name": me.display},
         "members": member_rows,
         "text": text,
-        "extracted": extracted,
     }
 
 

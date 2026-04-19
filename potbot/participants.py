@@ -14,9 +14,6 @@ class Participants:
     def has(self, chat_id: str, jid: str) -> bool:
         return jid in self._by_chat.get(chat_id, {})
 
-    def remove(self, chat_id: str, jid: str) -> None:
-        self._by_chat.get(chat_id, {}).pop(jid, None)
-
     def list(self, chat_id: str) -> list[Participant]:
         return list(self._by_chat.get(chat_id, {}).values())
 

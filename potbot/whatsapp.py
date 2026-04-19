@@ -16,8 +16,6 @@ from neonize.proto.Neonize_pb2 import JID
 
 from potbot import voice
 from potbot.bot import process
-from potbot.commands import COMMAND_RE
-from potbot.extractor import extract
 from potbot.log import DEFAULT_LOG_PATH, append_entry, utcnow_iso
 from potbot.models import IncomingMessage, Participant
 from potbot.participants import participants
@@ -57,7 +55,10 @@ def _message_text(msg_ev: MessageEv) -> str:
 
 
 def _ext_for_mime(mime: str, default: str) -> str:
-    guessed = mimetypes.guess_extension(mime.split(";")[0].strip()) if mime else None
+    if not mime:
+        return default
+    base_type = mime.split(";")[0].strip()
+    guessed = mimetypes.guess_extension(base_type)
     return guessed or default
 
 
@@ -138,15 +139,6 @@ def on_offline_complete(_client, _ev):
     log.info("offline sync complete; now listening to live messages")
 
 
-_EMPTY_EXTRACTED = {
-    "is_expense": None,
-    "from_whom": None,
-    "to_whom": None,
-    "what": None,
-    "price": None,
-}
-
-
 def _group_title(chat_jid_proto: JID) -> str | None:
     try:
         info = client.get_group_info(chat_jid_proto)
@@ -203,35 +195,8 @@ def on_message(_client: NewClient, msg_ev: MessageEv) -> None:
 
     incoming = IncomingMessage(
         chat_id=chat_jid, chat_title=chat_title, sender=sender, text=text,
-        attachments=list(media_paths),
     )
     reply = process(incoming)
-
-    stripped = text.strip()
-    has_content = bool(stripped or media_paths)
-    if not has_content:
-        log.info("skip extract: empty text and no attachments")
-        extracted = {**_EMPTY_EXTRACTED, "skipped": "empty"}
-    elif stripped and COMMAND_RE.match(stripped):
-        log.info("skip extract: command")
-        extracted = {**_EMPTY_EXTRACTED, "skipped": "command"}
-    else:
-        try:
-            log.info("extracting with dspy… attachments=%d", len(media_paths))
-            result = extract(message=text, attachment_paths=media_paths or None)
-            extracted = {
-                "is_expense": result.is_expense,
-                "from_whom": result.from_whom,
-                "to_whom": result.to_whom,
-                "what": result.what,
-                "price": result.price,
-            }
-            log.info("extracted: is_expense=%r from_whom=%r to_whom=%r what=%r price=%r",
-                     extracted["is_expense"], extracted["from_whom"],
-                     extracted["to_whom"], extracted["what"], extracted["price"])
-        except Exception:
-            log.exception("extractor failed")
-            extracted = {**_EMPTY_EXTRACTED, "error": "extractor_failed"}
 
     chat_type = "group" if is_group else "dm"
     member_rows = [{"jid": m.jid, "name": m.display} for m in members]
@@ -241,7 +206,6 @@ def on_message(_client: NewClient, msg_ev: MessageEv) -> None:
         "sender": {"jid": sender.jid, "name": sender.display},
         "members": member_rows,
         "text": text,
-        "extracted": extracted,
     }
     if media_paths:
         entry["attachments"] = [

@@ -1,5 +1,4 @@
 import logging
-import re
 
 from potbot.classifier import classify
 from potbot.commands import COMMAND_RE, COMMANDS
@@ -9,14 +8,18 @@ from potbot.participants import participants
 log = logging.getLogger("potbot")
 
 
-def _handle_log_expense(c: Classification, chat: ChatContext) -> Reply | None:
-    sender = chat.sender
-    others = [m.display for m in chat.members if m.jid != sender.jid and not m.is_bot]
+def _handle_agent(c: Classification, chat: ChatContext) -> Reply | None:
+    from potbot.agent import run as run_agent
+    text = c.note or ""
     log.info(
-        "log_expense chat=%s by=%s amount=%s %s split_with=%s note=%r",
-        chat.chat_id, sender.display, c.amount, c.currency, others, c.note,
+        "agent.invoke chat=%s by=%s roster=%d text=%r",
+        chat.chat_id, chat.sender.display, len(chat.members), text[:120],
     )
-    return Reply(text=f"Logged {c.amount:.2f} {c.currency} for {sender.display} ✓")
+    try:
+        run_agent(chat.chat_id, chat.sender.jid, chat.members, text)
+    except Exception:
+        log.exception("agent failed")
+    return None
 
 
 def _handle_comment(_c: Classification, chat: ChatContext) -> Reply | None:
@@ -25,7 +28,7 @@ def _handle_comment(_c: Classification, chat: ChatContext) -> Reply | None:
 
 
 DISPATCH = {
-    "log_expense": _handle_log_expense,
+    "agent": _handle_agent,
     "comment": _handle_comment,
 }
 
@@ -64,8 +67,10 @@ def process(msg: IncomingMessage) -> Reply | None:
         "decision=%s chat=%s by=%s roster=%d text=%r",
         c.decision, chat.chat_id, chat.sender.display, len(chat.members), text_preview,
     )
+    handler = DISPATCH.get(c.decision)
+    if handler is None:
+        return None
     try:
-        handler = DISPATCH[c.decision]
         return handler(c, chat)
     except Exception:
         log.exception("handler %s failed", c.decision)

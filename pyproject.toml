@@ -18,12 +18,14 @@ dependencies = [
     "attachments>=0.20.0",
     "dspy>=2.5.0",
     "elevenlabs>=2.43.0",
+    "flask>=3.0",
     "neonize>=0.3.16.post0",
     "python-dotenv>=1.2.2",
 ]
 
 [project.scripts]
 potbot = "potbot.cli:main"
+potbot-dashboard = "potbot.dashboard:main"
 
 [build-system]
 requires = ["hatchling"]
